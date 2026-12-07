@@ -228,7 +228,7 @@ footer{text-align:center;color:var(--gray2);font-size:.72rem;margin-top:22px}
       <div class="f"><label for="iFecha">Fecha</label><input type="date" id="iFecha" required></div>
       <div class="row2">
         <div class="f"><label for="iKm">Distancia (km)</label><input id="iKm" class="big" inputmode="decimal" placeholder="5,2" autocomplete="off"></div>
-        <div class="f"><label for="iTiempo">Tiempo (h:mm:ss)</label><input id="iTiempo" class="big" inputmode="decimal" placeholder="37:15" autocomplete="off"></div>
+        <div class="f"><label for="iTiempo">Tiempo <em>· solo números</em></label><input id="iTiempo" class="big" inputmode="numeric" pattern="[0-9:]*" placeholder="37:15" autocomplete="off" aria-describedby="tHint"><span class="cs" id="tHint" style="font-size:.72rem;margin-top:-2px">3715 → 37:15 · 10530 → 1:05:30</span></div>
       </div>
       <div class="pace"><span>Ritmo promedio</span><b id="paceOut">—<small>min/km</small></b></div>
       <div id="capData" hidden></div>
@@ -479,6 +479,8 @@ $('modeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(
 const msg=(t,c='')=>{const m=$('fMsg');m.textContent=t;m.className='msg '+c};
 const paceNow=()=>{const km=parseKm($('iKm').value),t=parseClock($('iTiempo').value);return km&&t?t/km:null};
 const showPace=()=>{const p=cap&&cap.ritmo&&!$('iKm').dataset.touched?cap.ritmo:paceNow();$('paceOut').innerHTML=`${fPace(p)}<small>min/km</small>`};
+$('iTiempo').addEventListener('input',e=>{const el=e.target,d=el.value.replace(/\D/g,'').slice(0,6);
+  el.value=d.length<=2?d:d.length<=4?d.slice(0,-2)+':'+d.slice(-2):d.slice(0,-4)+':'+d.slice(-4,-2)+':'+d.slice(-2)});
 ['iKm','iTiempo'].forEach(id=>$(id).addEventListener('input',()=>{$('iKm').dataset.touched='1';showPace()}));
 $('iFecha').addEventListener('change',e=>{if(!editId)setTipoFor(e.target.value)});
 
