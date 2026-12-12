@@ -606,7 +606,7 @@ async function guardarGym(fecha){const dur=parseInt($('iDur').value,10);
   b.disabled=true;msg('Guardando…');
   try{const ed=editGym;if(ed&&ed!==fecha)await db.collection('fuerza').doc(ed).delete();
     await db.collection('fuerza').doc(fecha).set(data);
-    const ok=ed?'Cambios guardados.':`Guardada: fuerza ${dur} min, esfuerzo ${data.esfuerzo}/10.`;resetForm();msg(ok,'ok')}
+    const ok=ed?'Cambios guardados.':`Guardada: fuerza ${dur} min, esfuerzo ${data.esfuerzo}/10.${cuentaPor(fecha,'fuerza')}`;resetForm();msg(ok,'ok')}
   catch(e){msg('No se pudo guardar. Revisa la conexión e inténtalo de nuevo.','err')}
   finally{b.disabled=!db}}
 function newGym(ds){resetForm();setMode('manual');$('iFecha').value=ds;tipoTouched=true;setTipo('Fuerza');msg('');show('registrar')}
@@ -637,6 +637,7 @@ function renderGym(){const t=today(),gy=gymList(),mes=iso(t).slice(0,7),gm=gy.fi
   $('grpList').innerHTML=rows.length?rows.map(x=>`<div class="grpRow">${esc(x)}<b>${cnt[x]}</b></div>`).join(''):'<div class="grpRow" style="color:var(--gray)">Todavía no hay sesiones con grupos anotados.</div>';
   const al=legAlert();['alertaPierna','alertaPierna2'].forEach(id=>{$(id).hidden=!al;$(id).innerHTML=al?'⚠️ '+al:''})}
 
+const cuentaPor=(fecha,k)=>{cumpleMemo={};const c=cumple(fecha),o=c&&(k==='run'?c.cubre:c.cubreF);return o?` Cuenta como ${o.p.kind==='fuerza'?'la fuerza':'la carrera'} del ${diaTxt(o.ds)}, que ${o.ds<fecha?'quedó pendiente':'se adelantó'}.`:''};
 /* guardar */
 $('frm').addEventListener('submit',async e=>{e.preventDefault();if(!db)return;if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   const fecha=$('iFecha').value,km=parseKm($('iKm').value),t=parseClock($('iTiempo').value);
@@ -655,7 +656,7 @@ $('frm').addEventListener('submit',async e=>{e.preventDefault();if(!db)return;if
   const b=$('bSave');b.disabled=true;msg('Guardando…');
   try{
     if(editId){data.creado=editRun&&editRun.creado||now;await db.collection('carreras').doc(editId).set(data);msg('Cambios guardados.','ok')}
-    else{data.creado=now;await db.collection('carreras').add(data);msg(`Guardada: ${fKm(km,2)} km a ${fPace(ritmo)} min/km.`,'ok')}
+    else{data.creado=now;await db.collection('carreras').add(data);msg(`Guardada: ${fKm(km,2)} km a ${fPace(ritmo)} min/km.${cuentaPor(fecha,'run')}`,'ok')}
     resetForm();
   }catch(err){msg(err&&err.code==='quota_exceeded'?'La base de datos está llena.':'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.','err')}
   finally{b.disabled=!db}});
@@ -673,18 +674,33 @@ addEventListener('hashchange',()=>show(location.hash.slice(1),false));
 /* ---------- calendario ---------- */
 const curWeek=()=>Math.min(24,Math.max(1,weekOf(today())));
 const runsOn=ds=>runs.filter(r=>r.fecha===ds);
-const estado=(p,date)=>{const ds=iso(date),t=today(),rr=runsOn(ds);
-  if(p&&p.kind==='fuerza'){if(fuerza[ds])return 'ok';return date<t?'miss':+date===+t?'hoy':'pend'}
-  if(fuerza[ds]&&!(p&&p.kind==='run'))return 'ok';
-  if(rr.length||pend.some(x=>x.fecha===ds))return 'ok';
-  if(p&&p.kind==='run')return date<t?'miss':+date===+t?'hoy':'pend';
+const corrio=ds=>runsOn(ds).length>0||pend.some(x=>x.fecha===ds);
+/* sesiones movidas: lo que se hizo en otro día de la misma semana cuenta por la sesión que faltaba */
+function semanaCumple(w){const m=new Map();if(w<1||w>24)return m;
+  const xs=dias(w).map(p=>{const ds=iso(p.date),x={p,ds,own:false,por:null,cubre:null};x.own=p.kind==='run'?corrio(ds):p.kind==='fuerza'?!!fuerza[ds]:false;m.set(ds,x);return x});
+  ['run','fuerza'].forEach(k=>{const abiertas=xs.filter(x=>x.p.kind===k&&!x.own);
+    xs.filter(x=>x.p.kind!==k&&(k==='run'?corrio(x.ds):!!fuerza[x.ds])).forEach(s=>{
+      const antes=abiertas.filter(x=>!x.por&&x.ds<s.ds),despues=abiertas.filter(x=>!x.por&&x.ds>s.ds);
+      const o=antes.length?antes[antes.length-1]:despues[0];if(!o)return;o.por=s;
+      if(k==='run')s.cubre=o;else s.cubreF=o})});
+  return m}
+let cumpleMemo={};
+const cumple=ds=>{const w=weekOf(parseD(ds));if(!(w in cumpleMemo))cumpleMemo[w]=semanaCumple(w);return cumpleMemo[w].get(ds)||null};
+const diaTxt=ds=>{const d=parseD(ds);return `${DIASL[d.getDay()]} ${d.getDate()}`};
+const nomSes=p=>p.kind==='fuerza'?'fuerza':p.tipo==='Trotar'?'trote':p.tipo.toLowerCase();
+const estado=(p,date)=>{const ds=iso(date),t=today(),c=cumple(ds);
+  if(p&&(p.kind==='fuerza'||p.kind==='run')){if(c&&c.own)return 'ok';if(c&&c.por)return 'mov';return date<t?'miss':+date===+t?'hoy':'pend'}
+  if(fuerza[ds]||corrio(ds))return 'ok';
   return 'rest'};
-const ST={ok:['Hecho','st-ok'],miss:['No se hizo','st-miss'],hoy:['Hoy','st-hoy'],pend:['Pendiente','st-rest'],rest:['Descanso','st-rest']};
+const ST={ok:['Hecho','st-ok'],mov:['Hecho ↻','st-ok'],miss:['No se hizo','st-miss'],hoy:['Hoy','st-hoy'],pend:['Pendiente','st-rest'],rest:['Descanso','st-rest']};
 function renderHoy(){const t=today(),p=planDia(t),w=weekOf(t),rr=runsOn(iso(t));
   if(w<1){$('hoyT').textContent=`El plan empieza el lunes ${fD(START)}`;$('hoyS').textContent="Primera carrera: martes 8 dic · 3 km alternando 4' trote + 1' caminar";return}
   if(w>24){$('hoyT').textContent='Plan terminado';$('hoyS').textContent='Puedes seguir registrando carreras.';return}
   $('hoyT').textContent=`Hoy, ${DIASL[t.getDay()]} · semana ${w}`;
-  $('hoyS').textContent=rr.length?`Hecho: ${rr.map(r=>`${fKm(r.km)} km a ${fPace(r.ritmo)}`).join(' + ')}`:gymSub(fuerza[iso(t)])?`Hecho: fuerza · ${gymSub(fuerza[iso(t)])}`:p.kind==='fuerza'?`Fuerza: ${p.titulo.toLowerCase()} (ejercicios en Calendario)`:p.kind==='run'?`${p.tipo}: ${p.txt}`:p.txt}
+  const abiertas=[...semanaCumple(w).values()].filter(x=>(x.p.kind==='run'||x.p.kind==='fuerza')&&x.p.kind!==p.kind&&!x.own&&!x.por&&x.p.date<t);
+  const ayuda=!rr.length&&!fuerza[iso(t)]&&abiertas.length?` · Quedó pendiente: ${abiertas.map(x=>`${nomSes(x.p)} del ${DIASL[x.p.dow]}`).join(', ')}. Si la hace hoy, cuenta por esa.`:'';
+  const cHoy=cumple(iso(t));
+  $('hoyS').textContent=(rr.length?`Hecho: ${rr.map(r=>`${fKm(r.km)} km a ${fPace(r.ritmo)}`).join(' + ')}${cHoy&&cHoy.cubre?` (cuenta por el ${DIASL[cHoy.cubre.p.dow]})`:''}`:gymSub(fuerza[iso(t)])?`Hecho: fuerza · ${gymSub(fuerza[iso(t)])}`:p.kind==='fuerza'?`Fuerza: ${p.titulo.toLowerCase()} (ejercicios en Calendario)`:p.kind==='run'?`${p.tipo}: ${p.txt}`:p.txt)+ayuda}
 function renderWeek(){
   const w=viewWeek,mon=addD(START,(w-1)*7),sun=addD(mon,6),cw=weekOf(today());
   $('wkTitle').textContent=`Semana ${w} de 24${DESC.includes(w)?' · descarga':w===24?' · carrera':''}`;
@@ -693,16 +709,20 @@ function renderWeek(){
   const ds=dias(w),t=today();
   const openSet=new Set([...$('wkDays').querySelectorAll('details[open]')].map(d=>d.dataset.k));
   $('wkDays').innerHTML=ds.map((p,i)=>{const st=estado(p,p.date),[stT,stC]=ST[st],rr=runsOn(iso(p.date)),dd=`<span class="d">${DIAS[p.dow]}<b>${p.date.getDate()} ${MES[p.date.getMonth()]}</b></span>`,badge=`<span class="st ${stC}">${stT}</span>`;
+    const c=cumple(iso(p.date)),movTxt=c&&c.por?`Hecha el ${diaTxt(c.por.ds)}`:'',corrTxt=rr.length&&p.kind!=='run'?`Corrió ${rr.map(r=>fKm(r.km)+' km').join(' + ')}${c&&c.cubre?` (cuenta por el ${DIASL[c.cubre.p.dow]})`:''}`:'';
     if(p.kind==='fuerza'){const k=iso(p.date),done=!!fuerza[k];
-      return `<details class="dy" data-k="${k}" style="--c:${TCOL.Fuerza}"${openSet.has(k)||(+p.date===+t&&!openSet.size)?' open':''}><summary>${dd}<span class="t">Fuerza · ${esc(p.titulo)}<small>${esc(gymSub(fuerza[k])||p.ex.length+' ejercicios · 30–40 min')}</small></span>${badge}</summary>
+      return `<details class="dy" data-k="${k}" style="--c:${TCOL.Fuerza}"${openSet.has(k)||(+p.date===+t&&!openSet.size)?' open':''}><summary>${dd}<span class="t">Fuerza · ${esc(p.titulo)}<small>${esc([gymSub(fuerza[k])||movTxt||(done?'':p.ex.length+' ejercicios · 30–40 min'),corrTxt].filter(Boolean).join(' · ')||'Hecha')}</small></span>${badge}</summary>
         <div class="ex"><p class="wu">Calentamiento: 5 min de caminata o bici y 2 × 10 puentes de glúteo.</p>
         <ol>${p.ex.map(([n,r,x])=>`<li><b>${esc(n)}</b><span>${esc(r)}</span><em>${esc(x)}</em></li>`).join('')}</ol>
         <p class="tip">${esc(fuerzaTip(w))} Si algo duele más de lo normal, parar ese ejercicio.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn-sm ok" data-gr="${k}">${gymSub(fuerza[k])?'Editar sesión':'Registrar sesión'}</button>${gymSub(fuerza[k])?'':`<button type="button" class="btn-sm" data-f="${k}" data-r="${p.rut}">${done?'Desmarcar':'Marcar como hecha'}</button>`}</div></div></details>`}
-    if(p.kind==='rest'&&!rr.length&&fuerza[iso(p.date)]){const g=fuerza[iso(p.date)];return `<button type="button" class="dy" style="--c:${TCOL.Fuerza}" data-gr="${iso(p.date)}">${dd}<span class="t">Fuerza extra<small>${esc(gymSub(g)||'Hecha')}</small></span>${badge}</button>`}
+    if(p.kind==='rest'&&!rr.length&&fuerza[iso(p.date)]){const g=fuerza[iso(p.date)];return `<button type="button" class="dy" style="--c:${TCOL.Fuerza}" data-gr="${iso(p.date)}">${dd}<span class="t">${c&&c.cubreF?`Fuerza · cuenta por el ${DIASL[c.cubreF.p.dow]}`:'Fuerza extra'}<small>${esc(gymSub(g)||'Hecha')}</small></span>${badge}</button>`}
     if(p.kind==='rest'&&!rr.length)return `<div class="dy rest">${dd}<span class="t">${esc(p.txt)}</span>${badge}</div>`;
-    const tp=rr.length?rr[0].tipo:p.tipo,sub=rr.length?rr.map(r=>`${fKm(r.km)} km a ${fPace(r.ritmo)} min/km`).join(' + '):`${p.tipo} · toca para registrar`;
-    return `<button type="button" class="dy" style="--c:${TCOL[tp]}" data-i="${i}">${dd}<span class="t">${esc(p.kind==='run'?p.txt:'Carrera extra')}<small>${esc(sub)}</small></span>${badge}</button>`}).join('');
+    const rp=c&&c.por?runsOn(c.por.ds):[],tp=rr.length?rr[0].tipo:rp.length?rp[0].tipo:p.tipo;
+    const sub=rr.length?rr.map(r=>`${fKm(r.km)} km a ${fPace(r.ritmo)} min/km`).join(' + '):c&&c.por?`Hecha el ${diaTxt(c.por.ds)}${rp.length?' · '+rp.map(r=>fKm(r.km)+' km').join(' + '):''}`:`${p.tipo} · toca para registrar`;
+    const fz=p.kind==='run'&&fuerza[iso(p.date)]?` · fuerza${c&&c.cubreF?` (cuenta por el ${DIASL[c.cubreF.p.dow]})`:''}`:'';
+    const tit=p.kind==='run'?p.txt:c&&c.cubre?`Cuenta por el ${DIASL[c.cubre.p.dow]} · ${c.cubre.p.txt}`:'Carrera extra';
+    return `<button type="button" class="dy" style="--c:${TCOL[tp]}" data-i="${i}">${dd}<span class="t">${esc(tit)}<small>${esc(sub+fz)}</small></span>${badge}</button>`}).join('');
   $('wkDays').querySelectorAll('button.dy[data-i]').forEach(b=>b.addEventListener('click',()=>{const p=ds[+b.dataset.i];resetForm();setMode('manual');$('iFecha').value=iso(p.date);setTipo(p.tipo||'Trotar');show('registrar');msg(p.kind==='run'?`Plan: ${p.txt}`:'')}));
   $('wkDays').querySelectorAll('[data-gr]').forEach(b=>b.addEventListener('click',()=>startGymEdit(b.dataset.gr)));
   $('wkDays').querySelectorAll('[data-f]').forEach(b=>b.addEventListener('click',()=>toggleFuerza(b.dataset.f,b.dataset.r,b)));
@@ -726,14 +746,15 @@ function renderCal(){const y=calM.getFullYear(),m=calM.getMonth(),first=new Date
   for(let i=0;i<lead;i++)h+='<div class="cd out" aria-hidden="true"></div>';
   for(let d=1;d<=n;d++){const date=new Date(y,m,d),ds=iso(date),p=planDia(date),rr=runsOn(ds);
     let tp=null,lbl='';
-    if(rr.length)tp=rr[0].tipo;else if(p&&p.kind==='run')tp=p.tipo;else if(p&&p.kind==='fuerza'||fuerza[ds])tp='Fuerza';
-    if(tp)lbl=tp==='Trotar'?'Trote':tp;
-    const st=p||rr.length?estado(p,date):'rest',ic=st==='ok'?ICHK:st==='miss'?IX:'';
-    const aria=`${d} de ${MESL[m].toLowerCase()}${lbl?', '+lbl:''}${st==='ok'?', cumplido':st==='miss'?', no se hizo':''}`;
+    const c=cumple(ds);
+    if(p&&p.kind==='fuerza'&&!fuerza[ds])tp='Fuerza';else if(rr.length)tp=rr[0].tipo;else if(p&&p.kind==='run')tp=p.tipo;else if(p&&p.kind==='fuerza'||fuerza[ds])tp='Fuerza';
+    if(tp)lbl=(tp==='Trotar'?'Trote':tp)+(c&&c.por?' ↻':'');
+    const st=p||rr.length?estado(p,date):'rest',ic=st==='ok'||st==='mov'?ICHK:st==='miss'?IX:'';
+    const aria=`${d} de ${MESL[m].toLowerCase()}${lbl?', '+lbl.replace(' ↻',''):''}${st==='ok'?', cumplido':st==='mov'?`, cumplido el ${diaTxt(c.por.ds)}`:st==='miss'?', no se hizo':''}`;
     h+=`<button type="button" class="cd${tp?' typ':''}${+date===+t?' hoy':''}${date<t?' past':''}" ${tp?`style="--c:${TCOL[tp]}"`:''} data-d="${ds}" aria-label="${aria}"><span class="ic">${ic}</span><span class="n">${d}</span><span class="l">${lbl}</span></button>`}
   $('cal').innerHTML=h;
   $('cal').querySelectorAll('.cd[data-d]').forEach(b=>b.addEventListener('click',()=>{const w=weekOf(parseD(b.dataset.d));if(w>=1&&w<=24){viewWeek=w;renderWeek();$('wkCard').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}}))}
-$('calLegend').innerHTML=[['Trote','Trotar'],['Series','Series'],['Fondo','Fondo'],['Carrera','Carrera'],['Fuerza','Fuerza']].map(([l,k])=>`<span><i style="background:${TCOL[k]}"></i>${l}</span>`).join('')+`<span>${ICHK}Cumplido</span><span>${IX}No se hizo</span>`;
+$('calLegend').innerHTML=[['Trote','Trotar'],['Series','Series'],['Fondo','Fondo'],['Carrera','Carrera'],['Fuerza','Fuerza']].map(([l,k])=>`<span><i style="background:${TCOL[k]}"></i>${l}</span>`).join('')+`<span>${ICHK}Cumplido</span><span>${IX}No se hizo</span><span>↻ Hecha otro día</span>`;
 $('mPrev').addEventListener('click',()=>{if(+calM>+CAL_MIN){calM=new Date(calM.getFullYear(),calM.getMonth()-1,1);renderCal()}});
 $('mNext').addEventListener('click',()=>{if(+calM<+CAL_MAX){calM=new Date(calM.getFullYear(),calM.getMonth()+1,1);renderCal()}});
 
@@ -786,7 +807,7 @@ function drawCharts(){if(!hasChart||view!=='graficas')return;
   [chV,chF,chR,chS].forEach(c=>{c.resize();c.update()})}
 
 /* ---------- render ---------- */
-function render(){
+function render(){cumpleMemo={};
   const t=today(),cw=weekOf(t),dl=Math.round((RACE-t)/DAY);
   $('daysTxt').textContent=dl>0?`faltan ${dl} días`:dl===0?'¡hoy es la carrera!':'carrera hecha';
   const byW=Array(24).fill(0);runs.forEach(r=>{const w=weekOf(parseD(r.fecha));if(w>=1&&w<=24)byW[w-1]+=r.km});
