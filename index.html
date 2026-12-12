@@ -104,6 +104,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 /* modal */
 .ov{position:fixed;inset:0;z-index:50;background:rgba(5,8,12,.7);display:flex;align-items:flex-end;justify-content:center;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 .sheet{width:100%;max-width:560px;background:var(--card);border:1px solid var(--line);border-radius:22px 22px 0 0;padding:18px 18px calc(var(--sab) + 22px)}
+#ovFoto{position:fixed;inset:0;z-index:70;background:#000;overflow-y:auto;padding:calc(var(--sat,0px) + 56px) 0 calc(var(--sab) + 20px);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#ovFoto[hidden]{display:none}
+#fotoBox canvas{display:block;width:100%;max-width:560px;height:auto;margin:0 auto 10px;pointer-events:none}
+#fotoX{position:fixed;top:calc(var(--sat,0px) + 10px);right:12px;z-index:71;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(13,18,25,.85);color:var(--txt);font-size:1.1rem;cursor:pointer}
+.fotoMsg{color:var(--gray);text-align:center;padding:40px 20px}
 .sheet h3{margin:0 0 4px;font-size:1.1rem}.sheet p{margin:0 0 12px;color:var(--gray);font-size:.85rem}
 .sheet .row2{margin-top:12px}
 /* hoy / semana */
@@ -374,6 +379,10 @@ form.gym #dataBox{display:block!important}
   </div>
 </div>
 
+<div id="ovFoto" hidden role="dialog" aria-modal="true" aria-label="Captura">
+  <button type="button" id="fotoX" aria-label="Cerrar">✕</button>
+  <div id="fotoBox"></div>
+</div>
 <div class="ov" id="ovMov" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="movT">
     <h3 id="movT"></h3>
@@ -597,6 +606,8 @@ $('grpOpts').innerHTML=GRUPOS.map(g=>`<button type="button" data-g="${esc(g)}" a
 $('grpOpts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const g=b.dataset.g;grp=grp.includes(g)?grp.filter(x=>x!==g):GRUPOS.filter(x=>x===g||grp.includes(x));paintGrp()});
 $('grpBtn').addEventListener('click',()=>{$('ovGrp').hidden=false});
 $('movCancel').addEventListener('click',cerrarMov);
+$('fotoX').addEventListener('click',cerrarFoto);
+['contextmenu','dragstart'].forEach(ev=>$('ovFoto').addEventListener(ev,e=>e.preventDefault()));
 $('ovMov').addEventListener('click',e=>{if(e.target===e.currentTarget)return cerrarMov();const b=e.target.closest('button');if(!b)return;
   if(b.dataset.mv)asignarMov(b.dataset.mv,false);else if(b.dataset.mvx)asignarMov(null,true);
   else if(b.dataset.mvr){const ds=movDs,c=cumple(ds);cerrarMov();if(c.p.kind==='fuerza')return newGym(ds);resetForm();setMode('manual');$('iFecha').value=ds;setTipo(c.p.tipo||'Trotar');show('registrar');msg(`Plan: ${c.p.txt}`)}});
@@ -664,7 +675,7 @@ $('frm').addEventListener('submit',async e=>{e.preventDefault();if(!db)return;if
   if(ritmo<150||ritmo>1500)return msg('Revisa distancia y tiempo: el ritmo sale '+fPace(ritmo)+' min/km.','err');
   const now=new Date().toISOString();
   const data={fecha,km:Math.round(km*100)/100,tiempo:Math.round(t),ritmo:Math.round(ritmo),tipo,fuente:c?'captura':'manual',
-    sensFin:sens[1].v,sensFinDolor:sens[1].txt,sensDia:sens[2].v,sensDiaDolor:sens[2].txt,cuentaPor:editRun&&editRun.fecha===fecha?editRun.cuentaPor||'':'',actualizado:now};
+    sensFin:sens[1].v,sensFinDolor:sens[1].txt,sensDia:sens[2].v,sensDiaDolor:sens[2].txt,cuentaPor:editRun&&editRun.fecha===fecha?editRun.cuentaPor||'':'',actualizado:now};if(editRun&&editRun.captura)data.captura=editRun.captura;
   if(c){data.parciales=c.parciales||[];data.extras=c.extras||{};data.otros=c.otros||[]}
   const b=$('bSave');b.disabled=true;msg('Guardando…');
   try{
@@ -878,6 +889,16 @@ function render(){cumpleMemo={};
   renderGym();renderHoy();renderWeek();renderCal();renderHist();drawCharts();if(movDs&&!$('ovMov').hidden)abrirMov(movDs);
 }
 
+/* ver la captura dentro de la app: se dibuja en un lienzo, sin enlace ni archivo para descargar */
+const fotoBtn=id=>id&&typeof Store!=='undefined'&&Store.fotos&&Store.fotos()[id]?`<button class="btn-sm" type="button" data-vc="${esc(id)}">Ver captura</button>`:'';
+const fotoMem=new Map();let fotoPide=0;
+function cerrarFoto(){$('ovFoto').hidden=true;$('fotoBox').innerHTML='';fotoPide++}
+async function verFoto(id){const n=++fotoPide,box=$('fotoBox');box.innerHTML='<p class="fotoMsg">Cargando la captura…</p>';$('ovFoto').hidden=false;
+  try{let ims=fotoMem.get(id);if(!ims){const j=await Store.verCaptura(id);ims=(j.imagenes||[]).map(x=>`data:${x.tipo||'image/jpeg'};base64,${x.datos}`);fotoMem.set(id,ims)}
+    if(n!==fotoPide)return;if(!ims.length){box.innerHTML='<p class="fotoMsg">No se encontró la imagen.</p>';return}
+    box.innerHTML='';for(const src of ims){const img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=src});if(n!==fotoPide)return;
+      const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;c.getContext('2d').drawImage(img,0,0);box.appendChild(c)}}
+  catch(e){if(n===fotoPide)box.innerHTML=`<p class="fotoMsg">${e&&e.code==='accion'?'Falta actualizar el Apps Script para ver capturas.':'No se pudo cargar la captura. Revisa la conexión.'}</p>`}}
 function renderHist(){
   const rs=[...runs].sort((a,b)=>a.fecha<b.fecha?1:a.fecha>b.fecha?-1:(b.creado||'').localeCompare(a.creado||''));
   const gy=gymList(),mix=[...rs,...gy].sort((a,b)=>a.fecha<b.fecha?1:a.fecha>b.fecha?-1:0);
@@ -888,14 +909,15 @@ function renderHist(){
     <div class="h"><span class="dt">${DIAS[d.getDay()]} ${fD(d)} ${d.getFullYear()}${w>=1&&w<=24?` · S${w}`:''} · captura</span><span class="tag" style="--c:${TCOL[t]}">${esc(t)}</span></div>
     <div class="dolor" style="color:var(${il?'--coral':'--cyan'})">${il?'No se pudo leer la captura. Bórrala y regístrala a mano o sube otra.':'Captura pendiente: los ritmos se leen en unas horas.'}</div>
     ${s15(p.sensFin)!=null?`<div class="p">${sv('Al terminar',s15(p.sensFin))}</div>`:''}${p.sensFinDolor?`<div class="dolor">Dolor al terminar: ${esc(p.sensFinDolor)}</div>`:''}
-    <div class="a"><button class="btn-sm del" type="button" data-xp="${esc(p.id)}">Borrar</button></div></article>`}).join('');
+    <div class="a">${fotoBtn(p.id)}<button class="btn-sm del" type="button" data-xp="${esc(p.id)}">Borrar</button></div></article>`}).join('');
   $('hist').innerHTML=ph+mix.map(r=>{if(r._gym)return gymHTML(r);const d=parseD(r.fecha),w=weekOf(d),c=TCOL[r.tipo];return `<article class="run">
     <div class="h"><span class="dt">${DIAS[d.getDay()]} ${fD(d)} ${d.getFullYear()}${w>=1&&w<=24?` · S${w}`:''}${r.fuente==='captura'?' · captura':''}</span><span class="tag" style="--c:${c}">${esc(r.tipo)}</span></div>
     <div class="m"><b>${fKm(r.km,2)}<small>km</small></b><b>${fPace(r.ritmo)}<small>/km</small></b><b>${fTime(r.tiempo)}</b></div>
     ${r.sensFin!=null||r.sensDia!=null?`<div class="p">${sv('Al terminar',r.sensFin)}${sv('Día siguiente',r.sensDia)}</div>`:''}
     ${r.sensFinDolor?`<div class="dolor">Dolor al terminar: ${esc(r.sensFinDolor)}</div>`:''}${r.sensDiaDolor?`<div class="dolor">Dolor al día siguiente: ${esc(r.sensDiaDolor)}</div>`:''}
     ${r.parciales.length||r.otros.length?`<details><summary>Ver ritmo por km y demás datos</summary>${capHTML(r)}</details>`:''}
-    <div class="a">${r.sensDia==null?`<button class="btn-sm ok" type="button" data-e="${esc(r.id)}">Anotar día siguiente</button>`:''}<button class="btn-sm" type="button" data-e="${esc(r.id)}">Editar</button><button class="btn-sm del" type="button" data-x="${esc(r.id)}">Borrar</button></div></article>`}).join('');
+    <div class="a">${r.sensDia==null?`<button class="btn-sm ok" type="button" data-e="${esc(r.id)}">Anotar día siguiente</button>`:''}${fotoBtn(r.captura||r.id)}<button class="btn-sm" type="button" data-e="${esc(r.id)}">Editar</button><button class="btn-sm del" type="button" data-x="${esc(r.id)}">Borrar</button></div></article>`}).join('');
+  $('hist').querySelectorAll('[data-vc]').forEach(b=>b.addEventListener('click',()=>verFoto(b.dataset.vc)));
   $('hist').querySelectorAll('[data-ge]').forEach(b=>b.addEventListener('click',()=>startGymEdit(b.dataset.ge)));
   $('hist').querySelectorAll('[data-gx]').forEach(b=>b.addEventListener('click',()=>{
     if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='¿Seguro?';setTimeout(()=>{if(b.isConnected){b.dataset.c='';b.textContent='Borrar'}},3000);return}
@@ -931,7 +953,7 @@ const s15=v=>v==null||v===''||isNaN(Number(v))?null:Math.max(1,Math.min(5,Math.r
 const clean=(id,d)=>{const km=Number(d.km);if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha))||!(km>0))return null;
   let tiempo=Number(d.tiempo),ritmo=Number(d.ritmo);if(!(tiempo>0)&&ritmo>0)tiempo=ritmo*km;if(!(ritmo>0)&&tiempo>0)ritmo=tiempo/km;if(!(ritmo>0))return null;
   const arr=(a,n)=>Array.isArray(a)?a.slice(0,n):[],ex=d.extras&&typeof d.extras==='object'?d.extras:{};
-  return {id,fecha:String(d.fecha),km,tiempo,ritmo,tipo:toTipo(String(d.tipo||'')),fuente:d.fuente==='captura'?'captura':'manual',cuentaPor:/^\d{4}-\d{2}-\d{2}$/.test(String(d.cuentaPor||''))?String(d.cuentaPor):'',
+  return {id,fecha:String(d.fecha),km,tiempo,ritmo,tipo:toTipo(String(d.tipo||'')),fuente:d.fuente==='captura'?'captura':'manual',cuentaPor:/^\d{4}-\d{2}-\d{2}$/.test(String(d.cuentaPor||''))?String(d.cuentaPor):'',captura:/^[\w-]{1,64}$/.test(String(d.captura||''))?String(d.captura):'',
     sensFin:s15(d.sensFin),sensFinDolor:String(d.sensFinDolor||'').slice(0,300),sensDia:s15(d.sensDia),sensDiaDolor:String(d.sensDiaDolor||'').slice(0,300),
     parciales:arr(d.parciales,80).map(p=>({tramo:String(p&&p.tramo||''),km:num(p&&p.km),tiempo:num(p&&p.tiempo),ritmo:num(p&&p.ritmo),fc:num(p&&p.fc)})),
     extras:{fcMedia:num(ex.fcMedia),fcMax:num(ex.fcMax),cadencia:num(ex.cadencia),calorias:num(ex.calorias),desnivel:num(ex.desnivel),ritmoMax:num(ex.ritmoMax)},
@@ -972,7 +994,7 @@ const Store=(()=>{
       cola=cola.slice(sent.length);recibir(j);estado(cola.length?'err':'ok')}
     catch(e){estado('err',e)}
     finally{busy=false;if(again){again=false;setTimeout(sync,300)}}}
-  function recibir(j){cache={carreras:j.carreras||{},fuerza:j.fuerza||{},capturas:j.capturas||{}};cola.forEach(apply);save();emit('carreras');emit('fuerza');emit('capturas')}
+  function recibir(j){cache={carreras:j.carreras||{},fuerza:j.fuerza||{},capturas:j.capturas||{},fotos:j.fotos||{}};cola.forEach(apply);save();emit('carreras');emit('fuerza');emit('capturas')}
   function op(o){apply(o);cola.push(o);save();emit(o.col);sync()}
   const db={collection(col){return{
     doc(id){return{set:async data=>{op({op:'set',col,id,data:JSON.parse(JSON.stringify(data))})},delete:async()=>{op({op:'del',col,id})}}},
@@ -992,7 +1014,8 @@ const Store=(()=>{
   function start(){sync();addEventListener('online',sync);
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
     setInterval(()=>{if(cola.length&&!busy)sync()},60000)}
-  return {db,subirCaptura,start,sync,call,pendientes:()=>cola.length,estado:()=>last}})();
+  const verCaptura=id=>call({accion:'verCaptura',id},60000);
+  return {db,subirCaptura,verCaptura,fotos:()=>cache.fotos||{},start,sync,call,pendientes:()=>cola.length,estado:()=>last}})();
 pend=[];
 async function guardarCaptura(fecha){if(!files.length)return msg('Primero elige la captura de la carrera.','err');
   const b=$('bSave');b.disabled=true;msg('Subiendo la captura…');
