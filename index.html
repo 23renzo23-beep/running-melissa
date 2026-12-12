@@ -48,10 +48,11 @@ button.pill{cursor:pointer;-webkit-tap-highlight-color:transparent;font-weight:4
 .f>label,.lb{font-size:.82rem;color:var(--gray)}
 .lb em,.f>label em{font-style:normal;color:var(--gray2)}
 .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-input,textarea{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:12px;color:var(--txt);font:16px 'Outfit',sans-serif;padding:12px 13px;min-height:48px;outline:none;-webkit-appearance:none;appearance:none}
+input,textarea,select{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:12px;color:var(--txt);font:16px 'Outfit',sans-serif;padding:12px 13px;min-height:48px;outline:none;-webkit-appearance:none;appearance:none}
 input[type=date]{display:block;line-height:1.4}
 input::placeholder,textarea::placeholder{color:var(--gray2)}
-input:focus,textarea:focus{border-color:var(--mint)}
+input:focus,textarea:focus,select:focus{border-color:var(--mint)}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--gray) 50%),linear-gradient(135deg,var(--gray) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:32px}
 textarea{min-height:110px;resize:vertical}
 .big{font-size:1.35rem;font-weight:700;font-variant-numeric:tabular-nums}
 .chips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
@@ -239,6 +240,7 @@ form.gym #dataBox{display:block!important}
 
     <div id="dataBox">
       <div class="f"><label for="iFecha">Fecha</label><input type="date" id="iFecha" required></div>
+      <div class="f" id="fCuenta" hidden><label for="iCuenta">¿Reemplaza una sesión de esta semana?</label><select id="iCuenta"></select><span class="cs" style="font-size:.72rem;margin-top:-2px">Si la hizo en otro día, elige cuál cuenta como hecha. Si no, queda como extra.</span></div>
       <div class="row2">
         <div class="f"><label for="iKm">Distancia (km)</label><input id="iKm" class="big" inputmode="decimal" placeholder="5,2" autocomplete="off"></div>
         <div class="f"><label for="iTiempo">Tiempo <em>· solo números</em></label><input id="iTiempo" class="big" inputmode="numeric" pattern="[0-9:]*" placeholder="37:15" autocomplete="off" aria-describedby="tHint"><span class="cs" id="tHint" style="font-size:.72rem;margin-top:-2px">3715 → 37:15 · 10530 → 1:05:30</span></div>
@@ -475,7 +477,7 @@ function dias(w){const mon=addD(START,(w-1)*7),s=S[w-1];
 const planDia=d=>{const w=weekOf(d);if(w<1||w>24)return null;return dias(w).find(x=>+x.date===+d)};
 
 /* ---------- estado ---------- */
-let runs=[],fuerza={},db=null,sample=null,editId=null,editRun=null,viewWeek=null,calM=null,lastDeleted=null,toastT=null,tipo='Trotar',mode='manual',cap=null,files=[],view='registrar';
+let pend=[],runs=[],fuerza={},db=null,sample=null,editId=null,editRun=null,viewWeek=null,calM=null,lastDeleted=null,toastT=null,tipo='Trotar',mode='manual',cap=null,files=[],view='registrar';
 const sens={1:{v:null,txt:''},2:{v:null,txt:''}};
 const SENSL=['','Muy mal','Mal','Regular','Bien','Muy bien'];
 const SENSC=['','#ff4d6d','#ff8a5c','#ffb020','#38bdf8','#2de3a7'];
@@ -516,7 +518,7 @@ const showPace=()=>{const p=cap&&cap.ritmo&&!$('iKm').dataset.touched?cap.ritmo:
 $('iTiempo').addEventListener('input',e=>{const el=e.target,d=el.value.replace(/\D/g,'').slice(0,6);
   el.value=d.length<=2?d:d.length<=4?d.slice(0,-2)+':'+d.slice(-2):d.slice(0,-4)+':'+d.slice(-4,-2)+':'+d.slice(-2)});
 ['iKm','iTiempo'].forEach(id=>$(id).addEventListener('input',()=>{$('iKm').dataset.touched='1';showPace()}));
-$('iFecha').addEventListener('change',e=>{if(!editId&&!editGym&&!(tipoTouched&&tipo==='Fuerza'))setTipoFor(e.target.value)});
+$('iFecha').addEventListener('change',e=>{if(!editId&&!editGym&&!(tipoTouched&&tipo==='Fuerza'))setTipoFor(e.target.value);paintCuenta()});
 
 function resetForm(){editId=null;resetGym();tipoTouched=false;editRun=null;cap=null;files=[];$('frm').reset();$('iImg').value='';$('thumbs').innerHTML='';$('bLeer').hidden=true;$('capData').hidden=true;$('capData').innerHTML='';
   if(sample){$('capMsg').textContent=''}
@@ -593,7 +595,7 @@ function paintEff(){const box=$('sens3');box.classList.toggle('unset',eff==null)
 $('r3').addEventListener('input',()=>{eff=+$('r3').value;paintEff()});
 $('r3').addEventListener('pointerdown',()=>{if(eff==null){eff=+$('r3').value;paintEff()}});
 function resetGym(){grp=[];eff=null;editGym=null;$('r3').value=5;$('ovGrp').hidden=true;paintGrp();paintEff()}
-function syncGym(){const g=tipo==='Fuerza';$('frm').classList.toggle('gym',g);
+function syncGym(){const g=tipo==='Fuerza';$('frm').classList.toggle('gym',g);paintCuenta();
   if(editId||editGym)return;
   $('fTitle').textContent=g?'Registrar fuerza':'Registrar carrera';$('fSub').textContent=g?'Grupos musculares, duración y esfuerzo.':'Elige cómo registrarla.';
   $('bSave').textContent=g?'Guardar sesión de fuerza':CAPSAVE&&mode==='captura'?'Guardar captura':'Guardar carrera'}
@@ -602,7 +604,7 @@ async function guardarGym(fecha){const dur=parseInt($('iDur').value,10);
   if(!(dur>0&&dur<=300))return msg('Escribe la duración en minutos, por ejemplo 40.','err');
   if(eff==null)return msg('Marca el esfuerzo del 1 al 10.','err');
   const p=planDia(parseD(fecha)),prev=fuerza[fecha]||{},b=$('bSave');
-  const data={fecha,rutina:p&&p.kind==='fuerza'?p.rut:(prev.rutina||''),hecho:true,grupos:grp.slice(),duracion:dur,esfuerzo:eff,notas:$('iNotas').value.trim().slice(0,500),actualizado:new Date().toISOString()};
+  const data={fecha,rutina:p&&p.kind==='fuerza'?p.rut:cuentaSel(),hecho:true,grupos:grp.slice(),duracion:dur,esfuerzo:eff,notas:$('iNotas').value.trim().slice(0,500),actualizado:new Date().toISOString()};
   b.disabled=true;msg('Guardando…');
   try{const ed=editGym;if(ed&&ed!==fecha)await db.collection('fuerza').doc(ed).delete();
     await db.collection('fuerza').doc(fecha).set(data);
@@ -611,7 +613,7 @@ async function guardarGym(fecha){const dur=parseInt($('iDur').value,10);
   finally{b.disabled=!db}}
 function newGym(ds){resetForm();setMode('manual');$('iFecha').value=ds;tipoTouched=true;setTipo('Fuerza');msg('');show('registrar')}
 function startGymEdit(ds){const g=fuerza[ds];if(!g)return newGym(ds);resetForm();editGym=ds;tipoTouched=true;setTipo('Fuerza');
-  $('iFecha').value=ds;grp=GRUPOS.filter(x=>(g.grupos||[]).includes(x));eff=g.esfuerzo||null;$('iDur').value=g.duracion||'';$('iNotas').value=g.notas||'';paintGrp();paintEff();
+  $('iFecha').value=ds;paintCuenta(g.rutina||'');grp=GRUPOS.filter(x=>(g.grupos||[]).includes(x));eff=g.esfuerzo||null;$('iDur').value=g.duracion||'';$('iNotas').value=g.notas||'';paintGrp();paintEff();
   $('fTitle').textContent=`Editar fuerza del ${fD(parseD(ds))}`;$('fSub').textContent='Cambia lo que necesites y guarda.';$('bSave').textContent='Guardar cambios';$('bCancel').hidden=false;msg('');show('registrar')}
 function gymHTML(g){const d=parseD(g.fecha),w=weekOf(d),gr=Array.isArray(g.grupos)?g.grupos:[],det=g.duracion||g.esfuerzo;
   return `<article class="run">
@@ -651,7 +653,7 @@ $('frm').addEventListener('submit',async e=>{e.preventDefault();if(!db)return;if
   if(ritmo<150||ritmo>1500)return msg('Revisa distancia y tiempo: el ritmo sale '+fPace(ritmo)+' min/km.','err');
   const now=new Date().toISOString();
   const data={fecha,km:Math.round(km*100)/100,tiempo:Math.round(t),ritmo:Math.round(ritmo),tipo,fuente:c?'captura':'manual',
-    sensFin:sens[1].v,sensFinDolor:sens[1].txt,sensDia:sens[2].v,sensDiaDolor:sens[2].txt,actualizado:now};
+    sensFin:sens[1].v,sensFinDolor:sens[1].txt,sensDia:sens[2].v,sensDiaDolor:sens[2].txt,cuentaPor:cuentaSel(),actualizado:now};
   if(c){data.parciales=c.parciales||[];data.extras=c.extras||{};data.otros=c.otros||[]}
   const b=$('bSave');b.disabled=true;msg('Guardando…');
   try{
@@ -678,12 +680,19 @@ const corrio=ds=>runsOn(ds).length>0||pend.some(x=>x.fecha===ds);
 /* sesiones movidas: lo que se hizo en otro día de la misma semana cuenta por la sesión que faltaba */
 function semanaCumple(w){const m=new Map();if(w<1||w>24)return m;
   const xs=dias(w).map(p=>{const ds=iso(p.date),x={p,ds,own:false,por:null,cubre:null};x.own=p.kind==='run'?corrio(ds):p.kind==='fuerza'?!!fuerza[ds]:false;m.set(ds,x);return x});
-  ['run','fuerza'].forEach(k=>{const abiertas=xs.filter(x=>x.p.kind===k&&!x.own);
-    xs.filter(x=>x.p.kind!==k&&(k==='run'?corrio(x.ds):!!fuerza[x.ds])).forEach(s=>{
-      const antes=abiertas.filter(x=>!x.por&&x.ds<s.ds),despues=abiertas.filter(x=>!x.por&&x.ds>s.ds);
-      const o=antes.length?antes[antes.length-1]:despues[0];if(!o)return;o.por=s;
-      if(k==='run')s.cubre=o;else s.cubreF=o})});
+  /* solo cuenta por otra sesión si Melissa lo eligió al registrar (carrera: cuentaPor = fecha; fuerza: rutina A/B) */
+  runs.forEach(r=>{if(!r.cuentaPor)return;const o=m.get(r.cuentaPor),s=m.get(r.fecha);if(!o||!s||o===s||o.p.kind!=='run'||o.own||o.por)return;o.por=s;s.cubre=o});
+  xs.forEach(s=>{const g=fuerza[s.ds];if(!g||s.p.kind==='fuerza'||!/^[AB]$/.test(g.rutina||''))return;const o=xs.find(x=>x.p.kind==='fuerza'&&x.p.rut===g.rutina);if(!o||o.own||o.por)return;o.por=s;s.cubreF=o});
   return m}
+function paintCuenta(sel){const box=$('fCuenta'),sl=$('iCuenta'),ds=$('iFecha').value,g=tipo==='Fuerza',k=g?'fuerza':'run';if(sel===undefined)sel=sl.value;
+  const d=/^\d{4}-\d{2}-\d{2}$/.test(ds)?parseD(ds):null,p=d&&planDia(d);let ops=[];
+  if(p&&p.kind!==k&&!(mode==='captura'&&!editId&&!g)){cumpleMemo={};
+    ops=[...semanaCumple(p.w).values()].filter(x=>x.p.kind===k&&!x.own&&(!x.por||x.por.ds===ds)).map(x=>({v:g?x.p.rut:x.ds,
+      t:`${DIASL[x.p.dow]} ${x.p.date.getDate()} · ${g?'fuerza ('+x.p.titulo.toLowerCase()+')':x.p.txt}${x.p.date<today()?' · no se hizo':''}`}))}
+  box.hidden=!ops.length;
+  sl.innerHTML='<option value="">No, es una sesión extra</option>'+ops.map(o=>`<option value="${esc(o.v)}">Sí, por el ${esc(o.t)}</option>`).join('');
+  sl.value=ops.some(o=>o.v===sel)?sel:''}
+const cuentaSel=()=>$('fCuenta').hidden?'':$('iCuenta').value;
 let cumpleMemo={};
 const cumple=ds=>{const w=weekOf(parseD(ds));if(!(w in cumpleMemo))cumpleMemo[w]=semanaCumple(w);return cumpleMemo[w].get(ds)||null};
 const diaTxt=ds=>{const d=parseD(ds);return `${DIASL[d.getDay()]} ${d.getDate()}`};
@@ -698,7 +707,7 @@ function renderHoy(){const t=today(),p=planDia(t),w=weekOf(t),rr=runsOn(iso(t));
   if(w>24){$('hoyT').textContent='Plan terminado';$('hoyS').textContent='Puedes seguir registrando carreras.';return}
   $('hoyT').textContent=`Hoy, ${DIASL[t.getDay()]} · semana ${w}`;
   const abiertas=[...semanaCumple(w).values()].filter(x=>(x.p.kind==='run'||x.p.kind==='fuerza')&&x.p.kind!==p.kind&&!x.own&&!x.por&&x.p.date<t);
-  const ayuda=!rr.length&&!fuerza[iso(t)]&&abiertas.length?` · Pendiente de esta semana: ${abiertas.map(x=>`${nomSes(x.p)} del ${DIASL[x.p.dow]}`).join(', ')} (si lo hace hoy, cuenta por esa sesión)`:'';
+  const ayuda=!rr.length&&!fuerza[iso(t)]&&abiertas.length?` · Pendiente de esta semana: ${abiertas.map(x=>`${nomSes(x.p)} del ${DIASL[x.p.dow]}`).join(', ')} (al registrar, puede elegir que cuente por esa)`:'';
   const cHoy=cumple(iso(t));
   $('hoyS').textContent=(rr.length?`Hecho: ${rr.map(r=>`${fKm(r.km)} km a ${fPace(r.ritmo)}`).join(' + ')}${cHoy&&cHoy.cubre?` (cuenta por el ${DIASL[cHoy.cubre.p.dow]})`:''}`:gymSub(fuerza[iso(t)])?`Hecho: fuerza · ${gymSub(fuerza[iso(t)])}`:p.kind==='fuerza'?`Fuerza: ${p.titulo.toLowerCase()} (ejercicios en Calendario)`:p.kind==='run'?`${p.tipo}: ${p.txt}`:p.txt)+ayuda}
 function renderWeek(){
@@ -875,7 +884,7 @@ function renderHist(){
 }
 function startEdit(id){const r=runs.find(x=>x.id===id);if(!r)return;resetForm();editId=id;editRun=r;
   setMode('manual');$('modeSeg').hidden=true;$('sens2').hidden=false;$('sensNote').hidden=true;
-  $('iFecha').value=r.fecha;setTipo(r.tipo);$('iKm').value=String(r.km).replace('.',',');$('iTiempo').value=fTime(r.tiempo);$('iKm').dataset.touched='1';showPace();
+  $('iFecha').value=r.fecha;setTipo(r.tipo);paintCuenta(r.cuentaPor||'');$('iKm').value=String(r.km).replace('.',',');$('iTiempo').value=fTime(r.tiempo);$('iKm').dataset.touched='1';showPace();
   sens[1]={v:r.sensFin,txt:r.sensFinDolor||''};sens[2]={v:r.sensDia,txt:r.sensDiaDolor||''};paintSens(1);paintSens(2);
   if(r.parciales.length||r.otros.length){$('capData').innerHTML=capHTML(r);$('capData').hidden=false}
   $('fTitle').textContent=`Editar carrera del ${fD(parseD(r.fecha))}`;$('fSub').textContent='Cambia lo que necesites y guarda.';$('bSave').textContent='Guardar cambios';$('bCancel').hidden=false;msg('');show('registrar')}
@@ -896,7 +905,7 @@ const s15=v=>v==null||v===''||isNaN(Number(v))?null:Math.max(1,Math.min(5,Math.r
 const clean=(id,d)=>{const km=Number(d.km);if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha))||!(km>0))return null;
   let tiempo=Number(d.tiempo),ritmo=Number(d.ritmo);if(!(tiempo>0)&&ritmo>0)tiempo=ritmo*km;if(!(ritmo>0)&&tiempo>0)ritmo=tiempo/km;if(!(ritmo>0))return null;
   const arr=(a,n)=>Array.isArray(a)?a.slice(0,n):[],ex=d.extras&&typeof d.extras==='object'?d.extras:{};
-  return {id,fecha:String(d.fecha),km,tiempo,ritmo,tipo:toTipo(String(d.tipo||'')),fuente:d.fuente==='captura'?'captura':'manual',
+  return {id,fecha:String(d.fecha),km,tiempo,ritmo,tipo:toTipo(String(d.tipo||'')),fuente:d.fuente==='captura'?'captura':'manual',cuentaPor:/^\d{4}-\d{2}-\d{2}$/.test(String(d.cuentaPor||''))?String(d.cuentaPor):'',
     sensFin:s15(d.sensFin),sensFinDolor:String(d.sensFinDolor||'').slice(0,300),sensDia:s15(d.sensDia),sensDiaDolor:String(d.sensDiaDolor||'').slice(0,300),
     parciales:arr(d.parciales,80).map(p=>({tramo:String(p&&p.tramo||''),km:num(p&&p.km),tiempo:num(p&&p.tiempo),ritmo:num(p&&p.ritmo),fc:num(p&&p.fc)})),
     extras:{fcMedia:num(ex.fcMedia),fcMax:num(ex.fcMax),cadencia:num(ex.cadencia),calorias:num(ex.calorias),desnivel:num(ex.desnivel),ritmoMax:num(ex.ritmoMax)},
@@ -958,7 +967,7 @@ const Store=(()=>{
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
     setInterval(()=>{if(cola.length&&!busy)sync()},60000)}
   return {db,subirCaptura,start,sync,call,pendientes:()=>cola.length,estado:()=>last}})();
-let pend=[];
+pend=[];
 async function guardarCaptura(fecha){if(!files.length)return msg('Primero elige la captura de la carrera.','err');
   const b=$('bSave');b.disabled=true;msg('Subiendo la captura…');
   try{await Store.subirCaptura({fecha,tipo,sensFin:sens[1].v,sensFinDolor:sens[1].txt},files);
