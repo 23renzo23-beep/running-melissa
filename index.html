@@ -849,7 +849,7 @@ function render(){cumpleMemo={};
   if(sv.length>=2){const last=sv.slice(-4);let extra='';if(sv.length>=8){const d=avg(sv.slice(0,4))-avg(last);extra=` · ${d>=0?'mejoró':'subió'} ${fPace(Math.abs(d))} frente a los primeros 4`}
     $('ritmoFoot').innerHTML=`Ritmo de los últimos ${last.length} trotes: <b>${fPace(avg(last))} min/km</b>${extra}`}
   else $('ritmoFoot').textContent='Con dos o más trotes registrados se verá cómo evoluciona su ritmo.';
-  renderGym();renderHoy();renderWeek();renderCal();renderHist();drawCharts();
+  renderGym();renderHoy();renderWeek();renderCal();renderHist();drawCharts();paintCuenta();
 }
 
 function renderHist(){
