@@ -275,7 +275,7 @@ form.gym #dataBox{display:block!important}
       <div class="ticks"><span>1 Muy mal</span><span>3 Regular</span><span>5 Muy bien</span></div>
       <div class="ft"><span class="dolor" id="d2"></span><button type="button" class="btn-sm" data-otro="2">Otros</button></div>
     </div>
-    <p class="cs" id="sensNote" style="margin:-4px 2px 14px">Las sensaciones del día siguiente se anotan mañana desde Historial.</p>
+    <p class="cs" id="sensNote" hidden></p>
 
     <button class="btn-solid" id="bSave" type="submit" disabled>Guardar carrera</button>
     <button class="btn-ghost" id="bCancel" type="button" hidden>Cancelar</button>
@@ -540,7 +540,7 @@ function resetForm(){editId=null;resetGym();tipoTouched=false;editRun=null;cap=n
   if(sample){$('capMsg').textContent=''}
   delete $('iKm').dataset.touched;$('iFecha').value=iso(today());setTipoFor($('iFecha').value);
   [1,2].forEach(i=>{sens[i]={v:null,txt:''};$('r'+i).value=3;paintSens(i)});showPace();
-  $('fTitle').textContent='Registrar carrera';$('fSub').textContent='Elige cómo registrarla.';$('modeSeg').hidden=false;$('sens2').hidden=true;$('sensNote').hidden=false;$('bSave').textContent='Guardar carrera';$('bCancel').hidden=true;setMode(mode)}
+  $('fTitle').textContent='Registrar carrera';$('fSub').textContent='Elige cómo registrarla.';$('modeSeg').hidden=false;$('sens2').hidden=true;$('sensNote').hidden=true;$('bSave').textContent='Guardar carrera';$('bCancel').hidden=true;setMode(mode)}
 $('bCancel').addEventListener('click',()=>{resetForm();msg('')});
 
 /* captura + IA */
@@ -916,7 +916,7 @@ function renderHist(){
     ${r.sensFin!=null||r.sensDia!=null?`<div class="p">${sv('Al terminar',r.sensFin)}${sv('Día siguiente',r.sensDia)}</div>`:''}
     ${r.sensFinDolor?`<div class="dolor">Dolor al terminar: ${esc(r.sensFinDolor)}</div>`:''}${r.sensDiaDolor?`<div class="dolor">Dolor al día siguiente: ${esc(r.sensDiaDolor)}</div>`:''}
     ${r.parciales.length||r.otros.length?`<details><summary>Ver ritmo por km y demás datos</summary>${capHTML(r)}</details>`:''}
-    <div class="a">${r.sensDia==null?`<button class="btn-sm ok" type="button" data-e="${esc(r.id)}">Anotar día siguiente</button>`:''}${fotoBtn(r.captura||r.id)}<button class="btn-sm" type="button" data-e="${esc(r.id)}">Editar</button><button class="btn-sm del" type="button" data-x="${esc(r.id)}">Borrar</button></div></article>`}).join('');
+    <div class="a">${fotoBtn(r.captura||r.id)}<button class="btn-sm" type="button" data-e="${esc(r.id)}">Editar</button><button class="btn-sm del" type="button" data-x="${esc(r.id)}">Borrar</button></div></article>`}).join('');
   $('hist').querySelectorAll('[data-vc]').forEach(b=>b.addEventListener('click',()=>verFoto(b.dataset.vc)));
   $('hist').querySelectorAll('[data-ge]').forEach(b=>b.addEventListener('click',()=>startGymEdit(b.dataset.ge)));
   $('hist').querySelectorAll('[data-gx]').forEach(b=>b.addEventListener('click',()=>{
@@ -931,7 +931,7 @@ function renderHist(){
     db.collection('capturas').doc(b.dataset.xp).delete()}));
 }
 function startEdit(id){const r=runs.find(x=>x.id===id);if(!r)return;resetForm();editId=id;editRun=r;
-  setMode('manual');$('modeSeg').hidden=true;$('sens2').hidden=false;$('sensNote').hidden=true;
+  setMode('manual');$('modeSeg').hidden=true;$('sens2').hidden=true;$('sensNote').hidden=true;
   $('iFecha').value=r.fecha;setTipo(r.tipo);$('iKm').value=String(r.km).replace('.',',');$('iTiempo').value=fTime(r.tiempo);$('iKm').dataset.touched='1';showPace();
   sens[1]={v:r.sensFin,txt:r.sensFinDolor||''};sens[2]={v:r.sensDia,txt:r.sensDiaDolor||''};paintSens(1);paintSens(2);
   if(r.parciales.length||r.otros.length){$('capData').innerHTML=capHTML(r);$('capData').hidden=false}
