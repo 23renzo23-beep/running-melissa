@@ -698,7 +698,7 @@ function renderHoy(){const t=today(),p=planDia(t),w=weekOf(t),rr=runsOn(iso(t));
   if(w>24){$('hoyT').textContent='Plan terminado';$('hoyS').textContent='Puedes seguir registrando carreras.';return}
   $('hoyT').textContent=`Hoy, ${DIASL[t.getDay()]} · semana ${w}`;
   const abiertas=[...semanaCumple(w).values()].filter(x=>(x.p.kind==='run'||x.p.kind==='fuerza')&&x.p.kind!==p.kind&&!x.own&&!x.por&&x.p.date<t);
-  const ayuda=!rr.length&&!fuerza[iso(t)]&&abiertas.length?` · Quedó pendiente: ${abiertas.map(x=>`${nomSes(x.p)} del ${DIASL[x.p.dow]}`).join(', ')}. Si la hace hoy, cuenta por esa.`:'';
+  const ayuda=!rr.length&&!fuerza[iso(t)]&&abiertas.length?` · Pendiente de esta semana: ${abiertas.map(x=>`${nomSes(x.p)} del ${DIASL[x.p.dow]}`).join(', ')} (si lo hace hoy, cuenta por esa sesión)`:'';
   const cHoy=cumple(iso(t));
   $('hoyS').textContent=(rr.length?`Hecho: ${rr.map(r=>`${fKm(r.km)} km a ${fPace(r.ritmo)}`).join(' + ')}${cHoy&&cHoy.cubre?` (cuenta por el ${DIASL[cHoy.cubre.p.dow]})`:''}`:gymSub(fuerza[iso(t)])?`Hecho: fuerza · ${gymSub(fuerza[iso(t)])}`:p.kind==='fuerza'?`Fuerza: ${p.titulo.toLowerCase()} (ejercicios en Calendario)`:p.kind==='run'?`${p.tipo}: ${p.txt}`:p.txt)+ayuda}
 function renderWeek(){
@@ -814,9 +814,12 @@ function render(){cumpleMemo={};
   const total=runs.reduce((a,r)=>a+r.km,0),tsec=runs.reduce((a,r)=>a+r.tiempo,0);
   $('kKm').innerHTML=`${fKm(total)}<small>km</small>`;
   $('kKmCap').textContent=runs.length?`${runs.length} carreras · ${fTime(tsec)}`:'Sin carreras aún';
-  const closed=Math.min(24,cw-1);
-  if(closed>=1){const p=KMP.slice(0,closed).reduce((a,b)=>a+b,0),r=byW.slice(0,closed).reduce((a,b)=>a+b,0);$('kCum').innerHTML=`${Math.round(r/p*100)}<small>%</small>`;$('kCumCap').textContent=`${fKm(r)} de ${fKm(p)} km (S1–S${closed})`}
-  else{$('kCum').innerHTML='—';$('kCumCap').textContent='Desde el 14 dic'}
+  /* cumplimiento hasta hoy: km del plan de las sesiones que ya pasaron (y la de hoy si ya corrió) */
+  let pHoy=0;for(let w=1;w<=Math.min(24,cw);w++){const rs=dias(w).filter(x=>x.kind==='run'),f=FONDOP[w-1],otros=rs.filter(x=>x.dow!==0).length;
+    rs.forEach(x=>{if(x.date<t||(+x.date===+t&&corrio(iso(t))))pHoy+=x.dow===0?f:(KMP[w-1]-f)/otros})}
+  const rHoy=runs.filter(r=>{const d=parseD(r.fecha);return d>=START&&d<=t}).reduce((a,r)=>a+r.km,0);
+  if(pHoy>0){$('kCum').innerHTML=`${Math.round(rHoy/pHoy*100)}<small>%</small>`;$('kCumCap').textContent=`${fKm(rHoy)} de ${fKm(pHoy)} km del plan hasta hoy`}
+  else{$('kCum').innerHTML='—';$('kCumCap').textContent='Desde el martes 8 dic'}
   const lgst=runs.reduce((m,r)=>!m||r.km>m.km?r:m,null);
   $('kFondo').innerHTML=lgst?`${fKm(lgst.km)}<small>km</small>`:'—';
   $('kFondoCap').textContent=lgst?`${fD(parseD(lgst.fecha))} · meta 21,1`:'Meta: 21,1 km';
