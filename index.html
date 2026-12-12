@@ -686,7 +686,7 @@ function semanaCumple(w){const m=new Map();if(w<1||w>24)return m;
   return m}
 function paintCuenta(sel){const box=$('fCuenta'),sl=$('iCuenta'),ds=$('iFecha').value,g=tipo==='Fuerza',k=g?'fuerza':'run';if(sel===undefined)sel=sl.value;
   const d=/^\d{4}-\d{2}-\d{2}$/.test(ds)?parseD(ds):null,p=d&&planDia(d);let ops=[];
-  if(p&&p.kind!==k&&!(mode==='captura'&&!editId&&!g)){cumpleMemo={};
+  if(p&&p.kind!==k&&!(CAPSAVE&&mode==='captura'&&!editId&&!g)){cumpleMemo={};
     ops=[...semanaCumple(p.w).values()].filter(x=>x.p.kind===k&&!x.own&&(!x.por||x.por.ds===ds)).map(x=>({v:g?x.p.rut:x.ds,
       t:`${DIASL[x.p.dow]} ${x.p.date.getDate()} · ${g?'fuerza ('+x.p.titulo.toLowerCase()+')':x.p.txt}${x.p.date<today()?' · no se hizo':''}`}))}
   box.hidden=!ops.length;
